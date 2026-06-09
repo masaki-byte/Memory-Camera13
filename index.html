@@ -1,0 +1,154 @@
+import SwiftUI
+
+struct CustomCameraView: View {
+    // 画面の向き（縦横）を検知するための環境変数
+    @Environment(\.verticalSizeClass) var verticalSizeClass
+    
+    // ズーム倍率と回転角度のステート
+    @State private var zoomScale: CGFloat = 1.0
+    @State private var rotationAngle: Angle = .zero
+    
+    // トリミング用の領域（写真の4頂点に配置）
+    @State private var cropRect: CGRect = CGRect(x: 0, y: 0, width: 300, height: 300)
+    
+    var body: some View {
+        GeometryReader { geometry {
+            if verticalSizeClass == .compact {
+                // --- 横画面（Landscape）用のレイアウト ---
+                HStack(spacing: 0) {
+                    // 左側、または中央に配置されるカメラプレビューエリア
+                    cameraPreviewArea(size: CGSize(width: geometry.size.width * 0.7, height: geometry.size.height))
+                    
+                    // 右側に配置されるデジカメ風コントロールパネル
+                    controlPanel(isLandscape: true)
+                        .frame(width: geometry.size.width * 0.3)
+                        .background(Color.black.opacity(0.8))
+                }
+                .edgesIgnoringSafeArea(.all)
+            } else {
+                // --- 縦画面（Portrait）用のレイアウト ---
+                VStack(spacing: 0) {
+                    // 上部に配置されるカメラプレビューエリア
+                    cameraPreviewArea(size: CGSize(width: geometry.size.width, height: geometry.size.height * 0.75))
+                    
+                    // 下部に配置されるデジカメ風コントロールパネル
+                    controlPanel(isLandscape: false)
+                        .frame(height: geometry.size.height * 0.25)
+                        .background(Color.black.opacity(0.8))
+                }
+                .edgesIgnoringSafeArea(.all)
+            }
+        }
+    }
+    
+    // MARK: - カメラプレビュー＆四角形トリミングエリア
+    @ViewBuilder
+    private func cameraPreviewArea(size: CGSize) -> some View {
+        ZStack {
+            // カメラの映像（ダミーとしてグレーの背景）
+            Color.gray
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(zoomScale) // ズーム倍率を適用
+                .clipped()
+            
+            // 【改善点】写真の周りの大きな黒いフチをなくし、4頂点上に動かせる点を配置した四角形トリミング枠
+            Rectangle()
+                .stroke(Color.white, lineWidth: 2)
+                .frame(width: cropRect.width, height: cropRect.height)
+                .overlay(
+                    // 4頂点のドラッグハンドル
+                    ZStack {
+                        // 左上
+                        cornerHandle(position: .topLeft)
+                        // 右上
+                        cornerHandle(position: .topRight)
+                        // 左下
+                        cornerHandle(position: .bottomLeft)
+                        // 右下
+                        cornerHandle(position: .bottomRight)
+                    }
+                )
+        }
+    }
+    
+    // MARK: - デジカメ風コントロールパネル（シャッター＆回転ズーム）
+    @ViewBuilder
+    private func controlPanel(isLandscape: Bool) -> some View {
+        let layout = isLandscape ? AnyLayout(VStackLayout(spacing: 30)) : AnyLayout(HStackLayout(spacing: 40))
+        
+        layout {
+            // 【改善点】デジカメ感を残した回転式の丸いズームダイヤル
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(Color(white: 0.2))
+                        .frame(width: 70, height: 70)
+                        .shadow(radius: 4)
+                    
+                    // ダイヤルの目盛り線（回転が視覚的にわかるように配置）
+                    ForEach(0..<12) { i in
+                        Rectangle()
+                            .fill(Color.white.opacity(0.6))
+                            .frame(width: 2, height: 8)
+                            .offset(y: -26)
+                            .rotationEffect(.degrees(Double(i) * 30))
+                    }
+                }
+                .rotationEffect(rotationAngle)
+                .gesture(
+                    // 回転ジェスチャーでズームイン・アウトを制御
+                    RotationGesture()
+                        .onChanged { angle in
+                            let delta = angle.radians - self.rotationAngle.radians
+                            self.rotationAngle = angle
+                            // 回転に応じてズーム倍率をなめらかに変化（1.0倍〜5.0倍）
+                            self.zoomScale = max(1.0, min(5.0, self.zoomScale + CGFloat(delta * 0.5)))
+                        }
+                )
+                
+                Text("ZOOM")
+                    .font(.caption2)
+                    .foregroundColor(.white)
+                    .bold()
+            }
+            
+            // 通常のシャッターボタン（そのまま維持）
+            Button(action: {
+                // シャッターを切るアクション
+            }) {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 75, height: 75)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.black, lineWidth: 2)
+                            .padding(4)
+                    )
+            }
+        }
+        .padding()
+    }
+    
+    // MARK: - トリミングハンドルの位置定義
+    private enum CornerPosition {
+        case topLeft, topRight, bottomLeft, bottomRight
+    }
+    
+    @ViewBuilder
+    private func cornerHandle(position: CornerPosition) -> some View {
+        Circle()
+            .fill(Color.yellow)
+            .frame(width: 20, height: 20)
+            .offset(
+                x: position == .topLeft || position == .bottomLeft ? -cropRect.width / 2 : cropRect.width / 2,
+                y: position == .topLeft || position == .topRight ? -cropRect.height / 2 : cropRect.height / 2
+            )
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        // ここで4頂点のドラッグに応じて四角形のサイズを変更する処理を行います
+                        // （他のロジックは変えないため、既存のサイズ計算をそのまま適用してください）
+                    }
+            )
+    }
+}
